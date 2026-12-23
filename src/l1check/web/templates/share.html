@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Remove the names{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Cases</a> / <a href="/cases/{{ case.id }}">{{ case.title }}</a></p>
+<div class="head"><div><h1>Remove the names</h1><p class="soft">Makes a copy of this case with invented names and numbers. What is wrong with the documents stays wrong in the same way, so the copy can still be used to measure accuracy.</p></div></div>
+<form method="post" action="/cases/{{ case.id }}/share"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="seed" value="{{ seed }}">
+{% if r.leaks %}<section class="panel"><header><h2>Still in the text</h2><span class="soft small">The copy cannot be downloaded until these are gone</span></header><ul class="in">{% for x in r.leaks[:40] %}<li>{{ x }}</li>{% endfor %}</ul></section>{% endif %}
+{% if r.differences %}<section class="panel"><header><h2>The copy does not examine the same</h2><span class="soft small">It would not be a fair test case</span></header><ul class="in">{% for x in r.differences[:40] %}<li>{{ x }}</li>{% endfor %}</ul></section>
+{% else %}<p class="notice">The copy was examined next to the original. Both give the same findings.</p>{% endif %}
+<section class="panel"><header><h2>Look through these words</h2><span class="soft small">The program does not know them</span></header><div class="in stack">
+  {% if r.look_at %}<p>{% for x in r.look_at %}<span class="tag" title="{{ x.files|join(', ') }}">{{ x.word }}</span> {% endfor %}</p><p class="hint">If one of them points to a person or a company, add it below.</p>{% else %}<p>Every word left in the text is an everyday word, a port, or part of the goods.</p>{% endif %}
+  <div class="grid2"><div><label for="al">Also remove</label><textarea id="al" name="also" rows="4" placeholder="One name to a line">{{ also }}</textarea></div>
+  <div><label for="ke">Leave as it is</label><textarea id="ke" name="keep" rows="4" placeholder="One word to a line">{{ keep }}</textarea><p class="hint">For a word that was replaced but names nobody.</p></div></div>
+  <button class="btn" type="submit">Try again</button></div></section>
+<section class="panel"><header><h2>Read the copy</h2><span class="soft small">Ports, goods, amounts and dates stay, because the rules need them</span></header><div class="in stack">
+  {% for name, text in r.files.items() %}<details {% if loop.index == 2 %}open{% endif %}><summary>{{ name }}</summary><pre class="paper">{{ text }}</pre></details>{% endfor %}
+  <details><summary>What was replaced ({{ r.replaced|length }})</summary><div class="scroll"><table><tbody>{% for a, b in r.replaced %}<tr><td>{{ a }}</td><td>{{ b }}</td></tr>{% endfor %}</tbody></table></div><p class="hint">Keep this list to yourself. It is not in the download.</p></details>
+  <button class="btn main" type="submit" name="then" value="download" data-download="1" {% if r.leaks %}disabled data-off="1"{% endif %}>Download the copy</button></div></section></form>
+<p class="small soft">A rare product, an unusual route and an exact amount can still point to a company. Someone who knows the trade should read the copy before it leaves your office, and you need the owner's permission to pass it on.</p>
+{% endblock %}

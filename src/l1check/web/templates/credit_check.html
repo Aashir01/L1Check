@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Check of the credit{% endblock %}
+{% block body %}
+{% set names = {"stop": "Have this amended before you ship", "ask": "Ask for a change", "watch": "Take care"} %}
+{% set hints = {"stop": "As the credit stands, these can cost you the payment.", "ask": "Easier to change now than after shipment.", "watch": "You can meet these. They need attention."} %}
+{% set look = {"stop": "discrepancy", "ask": "review", "watch": "warning"} %}
+<p class="crumb"><a href="/">Cases</a> / <a href="/cases/{{ case.id }}">{{ case.title }}</a></p>
+<div class="head"><div><h1>Check of the credit</h1><p class="soft">Credit <span class="mono">{{ r.credit.number }}</span>. This looks at the credit alone, before you ship.</p></div>
+  {% if r.of("stop") or r.of("ask") %}<a class="btn" href="/cases/{{ case.id }}/amendment-request.txt{% if r.ship_on %}?ship_on={{ r.ship_on }}{% endif %}" target="_blank" rel="noopener">Letter asking for the changes</a>{% endif %}</div>
+<section class="panel">
+  <div class="verdict"><p class="stamp {{ 'discrepant' if r.of('stop') else 'review' if r.of('ask') else 'clean' }}">{{ r.headline }}</p>
+    <form class="row end" method="get" action="/cases/{{ case.id }}/credit-check"><div><label for="so">When can you ship?</label><input id="so" type="date" name="ship_on" value="{{ r.ship_on or '' }}"></div><button class="btn" type="submit">Check</button></form></div>
+  {% if r.deadlines %}<ol class="track" aria-label="Dates">{% for d in r.deadlines %}<li class="{{ 'late' if d.days_left < 0 }}"><b>{{ d.day|nice_date }}</b>{{ d.label }}{% if d.days_left >= 0 %}, {{ d.days_left }} day{{ "s" if d.days_left != 1 }} left{% else %}, passed{% endif %}</li>{% endfor %}</ol>{% endif %}
+</section>
+{% if bank %}<section class="panel"><header><h2>What this bank did before</h2><a href="/banks">All banks</a></header><div class="in stack">
+  {% if bank.answers %}<p>{{ bank.name }} refused {{ bank.refused }} of the {{ bank.answers }} presentation{{ "s" if bank.answers != 1 }} you recorded.{% if bank.points %} It refused for:{% endif %}</p>{% endif %}
+  {% if bank.points %}<ul>{% for rule, n in bank.points.most_common(6) %}<li>{{ bank.wordings[rule][0] }} <span class="soft small">{{ rule }} {{ titles[rule] }}, {{ n }} time{{ "s" if n != 1 }}</span></li>{% endfor %}</ul>{% endif %}
+  {% if bank.elsewhere %}<p class="soft">Rules other workspaces did not meet: {% for rule, n in bank.elsewhere.most_common(6) %}{{ titles[rule]|lower }}{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}</div></section>{% endif %}
+{% for w in weights %}{% set group = r.of(w) %}{% if group %}
+<section class="panel" id="{{ w.value }}"><header><h2>{{ names[w.value] }}</h2><span class="soft small">{{ hints[w.value] }}</span></header>
+  {% for p in group %}<article class="finding"><p class="where"><span class="tag {{ look[w.value] }}">{{ "Field " ~ p.tag if p.tag else "The credit" }}</span></p>
+    <h3>{{ p.title }}</h3><p>{{ p.message }}</p>
+    {% if p.clause and p.tag in ("46A", "47A") %}<dl class="versus"><div><dt>The credit says</dt><dd>{{ p.clause }}</dd></div></dl>{% endif %}
+    {% if p.ask %}<p class="fix"><b>Ask for:</b> {{ p.ask }}</p>{% endif %}{% if p.cites %}<p class="small soft">{{ p.cites|join(", ") }}</p>{% endif %}</article>{% endfor %}</section>
+{% endif %}{% endfor %}
+{% if r.jobs %}<section class="panel"><header><h2>Documents to collect</h2><a href="/cases/{{ case.id }}/drafts">Draft your own ones</a></header><div class="scroll"><table>
+  <thead><tr><th>Document</th><th>Comes from</th><th>How many</th><th>When</th></tr></thead><tbody>{% for j in r.jobs %}<tr><td><details><summary>{{ j.document }}</summary><p class="small pre">{{ j.clause }}</p></details></td><td>{{ j.issued_by }}</td><td>{{ j.needed }}</td>
+  <td>{% if j.before %}By {{ j.before|nice_date }}{% endif %}{% if j.note %} <span class="soft small">{{ j.note }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+<p class="small soft">The check knows common traps by their wording. It cannot find every one, so read the credit yourself as well.</p>
+{% endblock %}

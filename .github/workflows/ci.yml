@@ -31,6 +31,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen --extra dev --python ${{ matrix.python }}
       - run: uv run --frozen --python ${{ matrix.python }} pytest
+      - run: uv run --frozen --python ${{ matrix.python }} l1check accuracy --examples --min-found 100 --min-confirmed 100
 
   postgres:
     runs-on: ubuntu-latest
@@ -48,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen --extra dev --extra postgres
-      - run: uv run --frozen pytest tests/test_services.py tests/test_web.py
+      - run: uv run --frozen pytest tests/test_services.py tests/test_web.py tests/test_casework.py
 
   image:
     runs-on: ubuntu-latest

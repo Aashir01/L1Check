@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 
-from .. import __version__, security, services
+from .. import __version__, casework, security, services
 from ..calendars import WEEKDAYS
 from ..db import ApiKey, AuditEvent, File, User, now
 from ..engine import RULES
@@ -226,7 +226,7 @@ def show_case(request: Request, case_id: str, web: WebUser, db: DB, svc: Svc) ->
         data={f.id: services.document_data(f) for f in case.files if f.role == "document" and f.status == "ready"},
         pending=any(f.status in ("queued", "processing") for f in case.files), blockers=services.blockers(case),
         latest=services.view_examination(db, latest) if latest else None, outdated=bool(latest and services.is_outdated(case, latest)),
-        events=events, uses_model=svc.extractor.uses_model,
+        events=events, uses_model=svc.extractor.uses_model, answer=casework.get_answer(db, case),
     )  # fmt: skip
 
 
@@ -286,10 +286,10 @@ def blank(case_id: str, web: WebUser, db: DB, doc_type: Annotated[str, Form()]) 
 
 
 @router.post("/cases/{case_id}/examine")
-def examine(case_id: str, web: WebUser, db: DB) -> Response:
+def examine(case_id: str, web: WebUser, db: DB, svc: Svc) -> Response:
     case = services.get_case(db, web.user, case_id)
     try:
-        row = services.examine_case(db, web.user, case)
+        row = services.examine_case(db, web.user, case, svc.settings)
     except UserError as e:
         return go(f"/cases/{case_id}", str(e))
     return go(f"/cases/{case_id}/examinations/{row.id}")
@@ -467,7 +467,8 @@ def show_examination(request: Request, case_id: str, exam_id: str, web: WebUser,
     view = services.get_examination(db, web.user, case_id, exam_id)
     case = view.row.case
     return page(request, "examination.html", web, case=case, view=view, r=view.result, lc=view.result.credit, sections=export.SECTIONS, track=_track(view),
-                outdated=services.is_outdated(case, view.row), newest=case.examinations[0].id == view.row.id)  # fmt: skip
+                outdated=services.is_outdated(case, view.row), newest=case.examinations[0].id == view.row.id,
+                bank=casework.bank_record(db, web.user, view.result.credit.issuing_bank, without=case), answer=casework.get_answer(db, case))  # fmt: skip
 
 
 @router.post("/cases/{case_id}/examinations/{exam_id}/decide")
@@ -485,7 +486,7 @@ def decide(
     return RedirectResponse(f"/cases/{case_id}/examinations/{exam_id}#{key}", 303)
 
 
-def download(body: str, name: str, media: str) -> Response:
+def download(body: str | bytes, name: str, media: str) -> Response:
     return Response(
         body, media_type=media, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"}
     )
@@ -544,29 +545,38 @@ def api_docs(request: Request, web: WebUser, svc: Svc) -> Response:
     return page(request, "api.html", web, ops=ops, base=svc.settings.base_url)
 
 
-def _settings_page(request: Request, web: Any, db: Any, status: int = 200, **ctx: Any) -> Response:
+def _settings_page(request: Request, web: Any, db: Any, svc: Any, status: int = 200, **ctx: Any) -> Response:
     keys = db.scalars(
         select(ApiKey)
         .where(ApiKey.workspace_id == web.user.workspace_id, ApiKey.revoked_at.is_(None))
         .order_by(ApiKey.created_at.desc())
     ).all()
     members = db.scalars(select(User).where(User.workspace_id == web.user.workspace_id).order_by(User.created_at)).all()
-    return page(request, "settings.html", web, status, keys=keys, members=members, **ctx)
+    return page(
+        request,
+        "settings.html",
+        web,
+        status,
+        keys=keys,
+        members=members,
+        usage=casework.usage(db, svc.settings, web.user.workspace),
+        **ctx,
+    )
 
 
 @router.get("/settings")
-def settings(request: Request, web: WebUser, db: DB) -> Response:
-    return _settings_page(request, web, db)
+def settings(request: Request, web: WebUser, db: DB, svc: Svc) -> Response:
+    return _settings_page(request, web, db, svc)
 
 
 @router.post("/settings/password")
 def password(
-    request: Request, web: WebUser, db: DB, current: Annotated[str, Form()], new: Annotated[str, Form()]
+    request: Request, web: WebUser, db: DB, svc: Svc, current: Annotated[str, Form()], new: Annotated[str, Form()]
 ) -> Response:
     try:
         services.change_password(db, web.user, current, new, keep_session=web.session.id)
     except UserError as e:
-        return _settings_page(request, web, db, 400, password_error=str(e))
+        return _settings_page(request, web, db, svc, 400, password_error=str(e))
     return go("/settings", "Your password was changed. Other devices were signed out.")
 
 
@@ -586,11 +596,19 @@ def workspace(
     return go("/settings", "Saved. New cases will use this calendar.")
 
 
+@router.post("/settings/sharing")
+def sharing(web: WebOwner, db: DB, share: Annotated[bool, Form()] = False) -> Response:
+    web.user.workspace.share_answers = share
+    services.audit(db, web.user, "sharing.on" if share else "sharing.off")
+    return go("/settings", "You now share refused points." if share else "Nothing is shared any more.")
+
+
 @router.post("/settings/members")
 def add_member(
     request: Request,
     web: WebOwner,
     db: DB,
+    svc: Svc,
     email: Annotated[str, Form()],
     name: Annotated[str, Form()] = "",
     role: Annotated[str, Form()] = "member",
@@ -598,8 +616,8 @@ def add_member(
     try:
         member, secret = services.add_member(db, web.user, email, name, role)
     except UserError as e:
-        return _settings_page(request, web, db, 400, member_error=str(e))
-    return _settings_page(request, web, db, new_member=member, new_password=secret)
+        return _settings_page(request, web, db, svc, 400, member_error=str(e))
+    return _settings_page(request, web, db, svc, new_member=member, new_password=secret)
 
 
 @router.post("/settings/members/{user_id}")
@@ -609,10 +627,10 @@ def toggle_member(user_id: str, web: WebOwner, db: DB, active: Annotated[bool, F
 
 
 @router.post("/settings/keys")
-def add_key(request: Request, web: WebUser, db: DB, name: Annotated[str, Form()]) -> Response:
+def add_key(request: Request, web: WebUser, db: DB, svc: Svc, name: Annotated[str, Form()]) -> Response:
     _, token = security.new_api_key(db, web.user, name.strip() or "API key")
     services.audit(db, web.user, "api_key.created", name)
-    return _settings_page(request, web, db, new_key=token)
+    return _settings_page(request, web, db, svc, new_key=token)
 
 
 @router.post("/settings/keys/{key_id}/revoke")

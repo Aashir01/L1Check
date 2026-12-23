@@ -150,3 +150,16 @@ summary { cursor: pointer; color: var(--deep); font-weight: 500; }
 }
 @media (prefers-reduced-motion: no-preference) { .reading::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border: 2px solid var(--deep); border-right-color: transparent; border-radius: 50%; animation: turn .8s linear infinite; } }
 @keyframes turn { to { transform: rotate(1turn); } }
+
+/* drafts, answers, names removed */
+.paper { margin: 8px 0 0; padding: 16px 18px; background: var(--wash); border: 1px solid var(--rule-soft); border-radius: 3px; font: 13px/1.5 var(--mono); overflow-x: auto; max-height: 460px; }
+input[type=radio] { width: auto; min-height: 0; margin: 0 6px 0 0; }
+.edit td { padding: 8px 10px 8px 0; } .edit th { padding-left: 0; } .edit textarea { min-width: 260px; } .edit select { min-width: 200px; }
+.tight > * + * { margin-top: 4px; } label.plain { font-weight: 400; display: flex; align-items: baseline; }
+.stack > ul { padding-left: 20px; }
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 24px; }
+.tools a { font-weight: 500; } .tools p { font-size: 13px; color: var(--soft); }
+@media (max-width: 700px) {
+  .edit thead { display: none; } .edit, .edit tbody, .edit tr, .edit td { display: block; width: 100%; }
+  .edit td { border: 0; padding: 4px 0; } .edit tr { border-bottom: 1px solid var(--rule-soft); padding: 8px 0; } .edit textarea, .edit select { min-width: 0; width: 100%; }
+}

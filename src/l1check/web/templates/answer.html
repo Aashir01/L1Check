@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}The bank's answer{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% block body %}
+<p class="crumb"><a href="/">Cases</a> / <a href="/cases/{{ case.id }}">{{ case.title }}</a></p>
+<div class="head"><div><h1>The bank's answer</h1><p class="soft">Record it, and the next credit from this bank starts with what it refused before.</p></div>
+  {% if row %}<form method="post" action="/cases/{{ case.id }}/answer/delete" data-confirm="Remove the bank's answer?">{{ token() }}<button class="btn danger" type="submit">Remove</button></form>{% endif %}</div>
+{% if score and row.outcome == "refused" %}{% set found = score.reasons|selectattr("verdict", "equalto", "found")|list|length %}{% set seen = score.reasons|selectattr("verdict", "equalto", "flagged")|list|length %}{% set missed = score.reasons|selectattr("verdict", "equalto", "missed")|list|length %}
+<section class="panel"><div class="in stack"><p>L1Check found <b>{{ found }}</b> of the {{ score.reasons|length }} reasons{% if seen %} and asked a person to look at {{ seen }} more{% endif %}{% if missed %}. It missed <b>{{ missed }}</b>{% endif %}.</p></div></section>
+{% elif score %}<section class="panel"><div class="in"><p>{% if score.reported %}The bank accepted the documents, though L1Check had reported {{ score.reported }} discrepanc{{ "y" if score.reported == 1 else "ies" }}.{% else %}L1Check had found no discrepancies either.{% endif %}</p></div></section>
+{% elif row %}<p class="notice">This case was not examined, so there is nothing to compare the answer with.</p>{% endif %}
+<section class="panel"><form class="in stack" method="post" action="/cases/{{ case.id }}/answer">{{ token() }}
+  <fieldset><legend>What did the bank do?</legend><div class="checks"><label><input type="radio" name="outcome" value="accepted" required {% if row and row.outcome == "accepted" %}checked{% endif %}>It accepted the documents</label><label><input type="radio" name="outcome" value="refused" {% if row and row.outcome == "refused" %}checked{% endif %}>It refused them</label></div></fieldset>
+  <div class="grid2"><div><label for="an">Date of the answer</label><input id="an" type="date" name="answered_on" required max="{{ today }}" value="{{ row.answered_on if row else today }}"></div>
+  <div><label for="bn">Issuing bank</label><input id="bn" name="bank_name" maxlength="200" value="{{ bank_name }}" required></div></div>
+  {% if row and row.reasons %}<div class="scroll"><table class="edit"><thead><tr><th>Reason, in the bank's words</th><th>Rule that checks this</th><th>L1Check</th></tr></thead><tbody>
+    {% for r in row.reasons %}<tr><td><textarea name="reason_text" rows="2" maxlength="500" aria-label="Reason {{ loop.index }}">{{ r.text }}</textarea></td>
+      <td><select name="reason_rule" aria-label="Rule for reason {{ loop.index }}"><option value="">No rule fits</option>{% if r.rules|length > 1 %}<option value="{{ r.rules|join(',') }}" selected>Any of {{ r.rules|join(", ") }}</option>{% endif %}{% for x in rules %}<option value="{{ x.id }}" {% if r.rules == [x.id] %}selected{% endif %}>{{ x.id }} {{ x.title }}</option>{% endfor %}</select></td>
+      <td>{% if score %}{% set v = score.reasons[loop.index0].verdict %}<span class="tag {{ {'found': 'pass', 'flagged': 'review', 'missed': 'discrepancy'}.get(v, '') }}">{{ {"found": "Found it", "flagged": "Asked a person", "missed": "Missed it", "unmapped": "No rule"}[v] }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="hint">Empty a reason to drop it.</p>{% endif %}
+  {% set extra = (score.unconfirmed if score else [])|map("truncate", 5, True, "")|map("trim")|list %}
+  {% if row and row.outcome == "refused" and (extra or row.also_true) %}<fieldset><legend>L1Check also reported these. Tick the ones that were right, though the bank did not mention them.</legend><div class="stack tight">
+    {% for x in (row.also_true + extra)|unique %}<label class="plain"><input type="checkbox" name="also_true" value="{{ x }}" {% if x in row.also_true %}checked{% endif %}>{{ x }} {{ titles[x] }}</label>{% endfor %}</div></fieldset>{% endif %}
+  <details {% if not (row and row.reasons) %}open{% endif %}><summary>{{ "Paste the refusal again" if row and row.reasons else "The refusal" }}</summary><div><label for="wo">Reasons as the bank wrote them</label><textarea id="wo" class="mono" name="wording" rows="7" maxlength="20000" placeholder="1. LATE SHIPMENT&#10;2. INSURANCE CERTIFICATE NOT PRESENTED"></textarea><p class="hint">One reason to a line, or numbered as in the message from the bank. Leave it empty if the documents were accepted.</p></div></details>
+  <button class="btn main" type="submit">Save</button></form></section>
+{% if row %}<p>Real answers are also how the accuracy of L1Check gets measured. <a href="/cases/{{ case.id }}/share">Take the names out of this case</a> to keep it for that.</p>{% endif %}
+{% endblock %}

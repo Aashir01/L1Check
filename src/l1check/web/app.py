@@ -23,7 +23,8 @@ from .. import __version__
 from ..config import Settings, get_settings
 from ..db import Database
 from ..extraction import Extractor
-from ..services import NotFound, Storage, UserError
+from ..services import NotFound, UserError
+from ..storage import Storage, open_storage
 from ..worker import Worker
 
 log = logging.getLogger("l1check.web")
@@ -85,7 +86,7 @@ CSP = (
 def create_app(settings: Settings | None = None, extractor: Extractor | None = None) -> FastAPI:
     settings = settings or get_settings()
     db = Database(settings.database_url)
-    storage = Storage(settings.data_dir)
+    storage = open_storage(settings)
     extractor = extractor or Extractor(settings)
     worker = Worker(settings, db, storage, extractor)
 
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None, extractor: Extractor | None = N
     from .api import router as api_router
     from .pages import router as pages_router
     from .pages import templates
+    from .tools import router as tools_router
 
     def _error(request: Request, code: int, message: str, rid: str = "") -> Response:
         if request.url.path.startswith("/api/"):
@@ -206,6 +208,7 @@ def create_app(settings: Settings | None = None, extractor: Extractor | None = N
 
     app.include_router(api_router)
     app.include_router(pages_router)
+    app.include_router(tools_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
     # Room for several files in one form.
     app.add_middleware(BodyLimit, limit=settings.max_upload_mb * 1024 * 1024 * 5)

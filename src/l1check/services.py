@@ -9,7 +9,6 @@ import secrets
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
-from pathlib import Path
 
 from sqlalchemy import event, func, select, update
 from sqlalchemy.orm import Session
@@ -24,6 +23,7 @@ from .fields import DocType, fields_for
 from .ingest import IngestError, load, pdf_slice, sniff
 from .models import Credit, DocumentData, Examination, FieldValue, Finding, LineItem, Outcome, Status, outcome_of
 from .parsing.swift import CREDIT_TAGS, CreditParseError, merge
+from .storage import Storage
 
 log = logging.getLogger(__name__)
 
@@ -34,34 +34,6 @@ class UserError(ValueError):
 
 class NotFound(LookupError):
     pass
-
-
-# --- storage -----------------------------------------------------------------------------------------
-
-
-class Storage:
-    def __init__(self, root: Path):
-        self.root = root / "files"
-
-    def _path(self, key: str) -> Path:
-        if not re.fullmatch(r"[0-9a-f]{32}/[0-9a-f]{32}", key):
-            raise ValueError("Bad storage key")
-        return self.root / key
-
-    def put(self, workspace_id: str, data: bytes) -> str:
-        key = f"{workspace_id}/{secrets.token_hex(16)}"
-        path = self._path(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(data)
-        tmp.replace(path)
-        return key
-
-    def get(self, key: str) -> bytes:
-        return self._path(key).read_bytes()
-
-    def delete(self, key: str) -> None:
-        self._path(key).unlink(missing_ok=True)
 
 
 def _delete_after_commit(db: Session, storage: Storage, key: str) -> None:
@@ -235,17 +207,19 @@ def list_cases(
         select(File.case_id, func.count()).where(File.case_id.in_(ids), File.role == "document").group_by(File.case_id)
     )
     counts = {case_id: n for case_id, n in db.execute(per_case)}  # noqa: C416 (a Result has keys(), so dict() misreads it)
-    rows = []
-    for c in cases:
-        latest = db.scalar(
-            select(ExaminationRow)
-            .where(ExaminationRow.case_id == c.id)
-            .order_by(ExaminationRow.created_at.desc())
-            .limit(1)
-        )
-        outcome = view_examination(db, latest).outcome.value if latest else None
-        rows.append(CaseRow(c, counts.get(c.id, 0), outcome))
-    return rows, total
+    outcomes = _latest_outcomes(db, ids)
+    return [CaseRow(c, counts.get(c.id, 0), outcomes.get(c.id)) for c in cases], total
+
+
+def _latest_outcomes(db: Session, case_ids: list[str]) -> dict[str, str]:
+    """The current outcome of several cases in two queries, with people's decisions taken into account."""
+    place = func.row_number().over(partition_by=ExaminationRow.case_id, order_by=ExaminationRow.created_at.desc())
+    ranked = select(ExaminationRow.id, place.label("place")).where(ExaminationRow.case_id.in_(case_ids)).subquery()
+    newest = select(ExaminationRow).join(ranked, ranked.c.id == ExaminationRow.id).where(ranked.c.place == 1)
+    decisions: dict[str, dict[str, Decision]] = {}
+    for d in db.scalars(select(Decision).where(Decision.case_id.in_(case_ids))):
+        decisions.setdefault(d.case_id, {})[d.finding_key] = d
+    return {row.case_id: _with_decisions(row, decisions.get(row.case_id, {})).outcome.value for row in db.scalars(newest)}  # fmt: skip
 
 
 def update_case(db: Session, user: User, case: Case, *, title: str | None = None, presentation_date: date | None = None,
@@ -460,7 +434,12 @@ def claim_job(db: Session, settings: Settings) -> str | None:
             f.status = "queued"
     db.commit()
     fid = db.scalar(
-        select(File.id).where(File.status == "queued", File.not_before <= now()).order_by(File.created_at).limit(1)
+        select(File.id)
+        .where(File.status == "queued", File.not_before <= now())
+        .order_by(File.created_at)
+        .limit(1)
+        # On Postgres each worker passes over what another is taking, so they do not queue up for the same file.
+        .with_for_update(skip_locked=True)
     )
     if fid is None:
         return None
@@ -560,12 +539,17 @@ def blockers(case: Case) -> list[str]:
     return out
 
 
-def examine_case(db: Session, user: User, case: Case) -> ExaminationRow:
+def examine_case(db: Session, user: User, case: Case, settings: Settings | None = None) -> ExaminationRow:
+    """``settings`` holds the monthly limit. Without it the case is not counted, as with the examples."""
     if problems := blockers(case):
         raise UserError(" ".join(problems))
     credit = current_credit(case)
     if credit is None:
         raise UserError("The credit has not been read yet.")
+    if settings is not None:
+        from .casework import count_case
+
+        count_case(db, settings, case)
     docs = [document_data(f) for f in case.files if f.role == "document"]
     calendar = BankCalendar.build(case.weekend, [date.fromisoformat(h) for h in case.holidays])
     result = examine(credit, docs, case.presentation_date, calendar, case.drawn_to_date)
@@ -612,8 +596,13 @@ class ExaminationView:
 
 
 def view_examination(db: Session, row: ExaminationRow) -> ExaminationView:
+    return _with_decisions(
+        row, {d.finding_key: d for d in db.scalars(select(Decision).where(Decision.case_id == row.case_id))}
+    )
+
+
+def _with_decisions(row: ExaminationRow, decisions: dict[str, Decision]) -> ExaminationView:
     result = Examination.model_validate(row.result)
-    decisions = {d.finding_key: d for d in db.scalars(select(Decision).where(Decision.case_id == row.case_id))}
     return ExaminationView(row, result, [DecidedFinding(f, decisions.get(f.key)) for f in result.findings])
 
 

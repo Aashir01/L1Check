@@ -10,13 +10,15 @@ from fastapi import APIRouter, Form, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
-from .. import services
+from .. import casework, drafting, intake, services
+from ..casefile import BankReason
 from ..db import Case, File
 from ..engine import RULES
 from ..fields import DocType
-from ..models import Credit, DocumentData
+from ..models import Credit, DocumentData, Finding
+from ..parsing.swift import CreditParseError, parse_credit
 from ..reports import export
-from ..services import NotFound
+from ..services import NotFound, UserError
 from .deps import DB, ApiUser, Svc
 from .pages import file_response
 
@@ -97,6 +99,49 @@ class DecisionIn(BaseModel):
     finding_key: str
     verdict: Literal["clear", "discrepancy", "undo"]
     note: str = Field("", max_length=2000)
+
+
+class CreditCheckIn(BaseModel):
+    text: str = Field(max_length=200_000, description="The MT700 as text")
+    ship_on: date | None = Field(None, description="When you can ship")
+
+
+class DraftOut(BaseModel):
+    name: str
+    title: str
+    text: str
+    missing: list[str]
+
+
+class DraftsOut(BaseModel):
+    documents: list[DraftOut] = Field(description="Documents the beneficiary issues")
+    instructions: list[DraftOut] = Field(description="What to send to those who issue the others")
+    findings: list[Finding] = Field(description="What an examination of the drafts found")
+
+
+class AnswerIn(BaseModel):
+    outcome: Literal["accepted", "refused"]
+    answered_on: date
+    bank_name: str = Field("", max_length=200, description="Taken from the credit when left out")
+    wording: str = Field("", max_length=20_000, description="The refusal as the bank wrote it, one reason to a line")
+    reasons: list[BankReason] | None = Field(None, max_length=40, description="Instead of wording, when the reasons are known")  # fmt: skip
+    also_true: list[str] = Field(default_factory=list, max_length=100, description="Rules that were right although the bank did not mention the point")  # fmt: skip
+
+
+class AnswerOut(BaseModel):
+    bank_name: str
+    outcome: str
+    answered_on: date
+    reasons: list[BankReason]
+    also_true: list[str]
+    score: dict[str, Any] | None = Field(description="How the latest examination compares with the answer")
+
+
+class BankOut(BaseModel):
+    bank_name: str
+    answers: int
+    refused: int
+    refused_for: dict[str, int] = Field(description="Rule to number of times")
 
 
 def _file(f: File) -> FileOut:
@@ -211,8 +256,8 @@ def get_credit(case_id: str, user: ApiUser, db: DB) -> Credit:
 
 
 @router.post("/cases/{case_id}/examinations", status_code=201, summary="Examine the presentation")
-def examine(case_id: str, user: ApiUser, db: DB) -> dict[str, Any]:
-    row = services.examine_case(db, user, services.get_case(db, user, case_id))
+def examine(case_id: str, user: ApiUser, db: DB, svc: Svc) -> dict[str, Any]:
+    row = services.examine_case(db, user, services.get_case(db, user, case_id), svc.settings)
     return export.json_report(services.view_examination(db, row))
 
 
@@ -237,6 +282,79 @@ def decide(case_id: str, exam_id: str, body: DecisionIn, user: ApiUser, db: DB) 
     services.decide(db, user, view, body.finding_key, body.verdict, body.note)
     db.flush()
     return export.json_report(services.view_examination(db, view.row))
+
+
+@router.post("/credit-check", summary="Check a credit before shipping, without storing it")
+def check_credit(body: CreditCheckIn, _: ApiUser) -> intake.Intake:
+    try:
+        credit = parse_credit(body.text)
+    except CreditParseError as e:
+        raise UserError(str(e)) from None
+    return intake.review(credit, date.today(), body.ship_on)
+
+
+@router.get("/cases/{case_id}/credit-check", summary="Check the credit of a case before shipping")
+def check_case_credit(case_id: str, user: ApiUser, db: DB, ship_on: date | None = None) -> intake.Intake:
+    return casework.check_credit(services.get_case(db, user, case_id), ship_on)
+
+
+def _drafts(c: Case) -> DraftsOut:
+    d = casework.drafts_of(c)
+    documents, letters = ([DraftOut(name=s.name, title=s.title, text=drafting.as_text(s), missing=s.missing) for s in group] for group in (d.sheets, d.letters))  # fmt: skip
+    return DraftsOut(documents=documents, instructions=letters, findings=d.problems)
+
+
+@router.put("/cases/{case_id}/drafts", summary="Draft documents from the credit and these shipment details")
+def put_drafts(case_id: str, body: drafting.Shipment, user: ApiUser, db: DB) -> DraftsOut:
+    c = services.get_case(db, user, case_id)
+    casework.save_shipment(db, user, c, body)
+    return _drafts(c)
+
+
+@router.get("/cases/{case_id}/drafts", summary="Get the drafts")
+def get_drafts(case_id: str, user: ApiUser, db: DB) -> DraftsOut:
+    return _drafts(services.get_case(db, user, case_id))
+
+
+@router.put("/cases/{case_id}/answer", summary="Record what the bank said")
+def put_answer(case_id: str, body: AnswerIn, user: ApiUser, db: DB) -> AnswerOut:
+    row = casework.save_answer(db, user, services.get_case(db, user, case_id), outcome=body.outcome, answered_on=body.answered_on, bank_name=body.bank_name,
+                               wording=body.wording, reasons=body.reasons, also_true=body.also_true)  # fmt: skip
+    return AnswerOut.model_validate(row, from_attributes=True)
+
+
+@router.get("/cases/{case_id}/answer", summary="Get what the bank said")
+def get_answer(case_id: str, user: ApiUser, db: DB) -> AnswerOut:
+    row = casework.get_answer(db, services.get_case(db, user, case_id))
+    if row is None:
+        raise NotFound
+    return AnswerOut.model_validate(row, from_attributes=True)
+
+
+class NamesIn(BaseModel):
+    also: list[str] = Field(default_factory=list, max_length=200, description="More names to remove")
+    keep: list[str] = Field(default_factory=list, max_length=200, description="Words to leave as they are")
+
+
+@router.post("/cases/{case_id}/without-names", summary="Download the case with invented names, as a zip", response_class=Response)  # fmt: skip
+def without_names(case_id: str, body: NamesIn, user: ApiUser, db: DB, svc: Svc) -> Response:
+    c = services.get_case(db, user, case_id)
+    r = casework.remove_names(db, svc.storage, svc.settings, c, body.also, body.keep, casework.new_seed())
+    data = casework.as_zip(r)
+    services.audit(db, user, "case.shared", "names removed", c.id)
+    # A person has to look at these words. The header lets a script see that there are some.
+    return Response(data, media_type="application/zip", headers={"X-Words-To-Check": str(len(r.look_at)), "X-Findings-Changed": str(len(r.differences))})  # fmt: skip
+
+
+@router.get("/banks", summary="What each bank refused for")
+def banks(user: ApiUser, db: DB) -> list[BankOut]:
+    return [BankOut(bank_name=b.name, answers=b.answers, refused=b.refused, refused_for=dict(b.points)) for b in casework.banks(db, user)]  # fmt: skip
+
+
+@router.get("/usage", summary="Cases examined this month and the limit")
+def usage(user: ApiUser, db: DB, svc: Svc) -> dict[str, int | None]:
+    u = casework.usage(db, svc.settings, user.workspace)
+    return {"used": u.used, "limit": u.limit}
 
 
 @router.get("/rules", summary="List the rules")

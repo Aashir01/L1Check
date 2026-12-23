@@ -16,6 +16,7 @@
   <nav class="row" aria-label="Main">
     {% set path = request.url.path %}
     <a href="/" {% if path == "/" or path.startswith("/cases") %}aria-current="page"{% endif %}>Cases</a>
+    <a href="/banks" {% if path == "/banks" %}aria-current="page"{% endif %}>Banks</a>
     <a href="/rules" {% if path == "/rules" %}aria-current="page"{% endif %}>Rules</a>
     <a href="/api" {% if path == "/api" %}aria-current="page"{% endif %}>API</a>
     <a href="/settings" {% if path.startswith("/settings") %}aria-current="page"{% endif %}>Settings</a>

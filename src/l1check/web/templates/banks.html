@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Banks{% endblock %}
+{% block body %}
+<div class="head"><div><h1>Banks</h1><p class="soft">What each issuing bank did with your documents.</p></div></div>
+{% if not banks %}<section class="panel"><div class="in stack"><h2>No answers yet</h2><p>When a bank accepts or refuses a presentation, open the case and record the bank's answer. This page then shows which points each bank refuses for, and how many of them L1Check had found.</p></div></section>{% else %}
+<section class="panel"><header><h2>How L1Check did</h2><span class="soft small">{{ report.judged|length }} case{{ "s" if report.judged|length != 1 }} with a known answer</span></header><div class="in stack">
+  <dl class="facts">
+    {% macro rate(label, r, hint) %}<div><dt>{{ label }}</dt><dd>{% if r.of %}{{ r.hits }} of {{ r.of }}{% if r.of >= 30 %} ({{ "{:.0%}".format(r.share) }}){% endif %}{% else %}Nothing yet{% endif %}</dd><p class="hint">{{ hint }}</p></div>{% endmacro %}
+    {{ rate("Bank's reasons found", report.reasons_found, "Reported as a discrepancy") }}
+    {{ rate("Found or shown to a person", report.reasons_noticed, "The rest were missed") }}
+    {{ rate("Refused, but called clean", report.refused_but_clean, "The costliest mistake") }}
+    {{ rate("Reported points confirmed", report.reports_confirmed, "By the bank or by you") }}
+  </dl>{% if report.judged|length < 30 %}<p class="small soft">With fewer than 30 cases these figures can change a lot with every new one.</p>{% endif %}</div></section>
+{% for b in banks %}<section class="panel"><header><h2>{{ b.name }}</h2><span class="soft small">refused {{ b.refused }} of {{ b.answers }}</span></header>
+  {% if b.points or b.other_reasons %}<div class="scroll"><table><thead><tr><th>Rule not met</th><th>Times</th><th>In the bank's words</th></tr></thead><tbody>
+    {% for rule, n in b.points.most_common() %}<tr><td>{{ titles.get(rule, rule) }}<br><span class="soft small">{{ rule }}</span></td><td class="num">{{ n }}</td><td class="small">{% for w in b.wordings[rule][:3] %}{{ w }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endfor %}
+    {% for w in b.other_reasons[:10] %}<tr><td class="soft">No rule for this</td><td class="num">1</td><td class="small">{{ w }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="in">Nothing refused so far.</p>{% endif %}
+  {% if b.elsewhere %}<p class="in small soft">Rules other workspaces did not meet: {% for rule, n in b.elsewhere.most_common(8) %}{{ titles[rule]|lower }}{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}</section>{% endfor %}{% endif %}
+{% endblock %}

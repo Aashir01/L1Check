@@ -26,7 +26,8 @@ for (const form of document.querySelectorAll("form[data-confirm]")) {
 
 // A second click must not send the same form twice.
 document.addEventListener("submit", (e) => {
-  if (e.defaultPrevented) return;
+  // After a download the page stays, so its buttons have to keep working.
+  if (e.defaultPrevented || e.submitter?.dataset.download) return;
   setTimeout(() => { for (const b of e.target.querySelectorAll("button[type=submit]")) b.disabled = true; }, 0);
 });
 addEventListener("pageshow", () => { for (const b of document.querySelectorAll("button[type=submit]")) if (!b.dataset.off) b.disabled = false; });

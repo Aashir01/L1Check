@@ -15,6 +15,11 @@
   <fieldset><legend>Days your bank is closed</legend><div class="checks">{% for d in WEEKDAYS %}<label><input type="checkbox" name="weekend" value="{{ d }}" {% if d in user.workspace.weekend %}checked{% endif %}>{{ d|capitalize }}</label>{% endfor %}</div></fieldset>
   <div><label for="wh">Bank holidays</label><textarea id="wh" class="mono" name="holidays" rows="3" placeholder="2026-03-20, 2026-03-23">{{ user.workspace.holidays|join(", ") }}</textarea><p class="hint">New cases start with this calendar. Existing cases keep theirs.</p></div>
   <button class="btn" type="submit">Save</button></form></section>{% endif %}
+<section class="panel"><header><h2>Cases this month</h2></header><div class="in"><p>{% if usage.limit %}{{ usage.used }} of {{ usage.limit }} examined.{% else %}{{ usage.used }} examined. There is no limit.{% endif %}</p><p class="hint">A case counts once a month, however often you examine it.</p></div></section>
+{% if user.is_owner %}<section class="panel"><header><h2>Learning from other workspaces</h2></header><form class="in stack" method="post" action="/settings/sharing">{{ token() }}
+  <label class="plain"><input type="checkbox" name="share" value="true" {% if user.workspace.share_answers %}checked{% endif %}><span>Share which points each bank refused us for, and see what others were refused for</span></label>
+  <p class="hint">Others see only that some workspaces were refused by a bank for a point, and only once at least three were. They never see your name, your cases or the bank's wording. Turning this off removes your answers from what they see.</p>
+  <button class="btn" type="submit">Save</button></form></section>{% endif %}
 <section class="panel" id="members"><header><h2>People</h2></header>
   {% if new_member %}<div class="in"><p><b>{{ new_member.email }} was added.</b> Send them this one-time password. It is shown only now.</p><p class="secret">{{ new_password }}</p></div>{% endif %}
   <div class="scroll"><table><tbody>{% for m in members %}<tr><td>{{ m.name }}<br><span class="soft small">{{ m.email }}</span></td><td>{{ m.role|capitalize }}</td><td>{{ "Active" if m.active else "Deactivated" }}</td>

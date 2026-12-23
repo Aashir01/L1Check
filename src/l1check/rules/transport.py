@@ -260,7 +260,7 @@ _DEFECT = re.compile(
 )
 
 
-@rule("TR-06", "Clean", "UCP 600 art. 27",
+@rule("TR-06", "No clause about damage", "UCP 600 art. 27",
       about="No clause may declare the goods or packaging defective. The word 'clean' does not have to appear.")  # fmt: skip
 def clean(c: Check) -> None:
     for doc in c.case.transport:

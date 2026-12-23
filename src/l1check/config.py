@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     login_window_minutes: int = 15
     # Number of reverse proxies in front of the app whose X-Forwarded-For can be believed.
     trusted_proxies: int = 0
+
+    # Files are kept in data_dir, or in a bucket when web and worker run on more than one machine.
+    s3_bucket: str = ""
+    s3_endpoint: str = ""  # for services other than Amazon's
+
+    # Cases a workspace may examine each month. 0 means no limit. `l1check set-limit` changes it for one workspace.
+    monthly_cases: int = Field(default=0, ge=0)
 
     max_upload_mb: int = 20
     max_pages: int = 100

@@ -12,6 +12,8 @@ build/
 htmlcov/
 .env
 data/
+# Real presentations for the accuracy test. They belong to other people, so they never go into git.
+/cases/
 *.db
 *.db-wal
 *.db-shm

@@ -24,6 +24,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     event,
+    false,
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
@@ -62,6 +63,9 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(String(200))
     weekend: Mapped[list[str]] = mapped_column(default=lambda: ["sat", "sun"])
     holidays: Mapped[list[str]] = mapped_column(default=list)
+    # Lets other workspaces see which points this one was refused for, never the wording or the case.
+    share_answers: Mapped[bool] = mapped_column(default=False, server_default=false())
+    monthly_cases: Mapped[int | None]  # empty: the server's setting, 0: no limit
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
@@ -117,12 +121,14 @@ class ApiKey(Base):
 
 class Case(Base):
     __tablename__ = "cases"
+    __table_args__ = (Index("ix_cases_recent", "workspace_id", "updated_at"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     title: Mapped[str] = mapped_column(String(200))
     presentation_date: Mapped[date] = mapped_column(Date)
     drawn_to_date: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal(0))
+    shipment: Mapped[dict[str, Any] | None]  # details typed in for drafting documents
     weekend: Mapped[list[str]] = mapped_column(default=lambda: ["sat", "sun"])
     holidays: Mapped[list[str]] = mapped_column(default=list)
     created_at: Mapped[datetime] = mapped_column(default=now)
@@ -165,6 +171,7 @@ class File(Base):
 
 class ExaminationRow(Base):
     __tablename__ = "examinations"
+    __table_args__ = (Index("ix_examinations_latest", "case_id", "created_at"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -187,6 +194,34 @@ class Decision(Base):
     note: Mapped[str] = mapped_column(Text, default="")
     user_name: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class BankAnswerRow(Base):
+    """What the bank did with a presentation, and how that compares with what the program had said."""
+
+    __tablename__ = "bank_answers"
+    __table_args__ = (Index("ix_bank_answers_bank", "bank_key", "workspace_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), unique=True)
+    bank_key: Mapped[str] = mapped_column(String(120))
+    bank_name: Mapped[str] = mapped_column(String(200))
+    outcome: Mapped[str] = mapped_column(String(20))  # accepted | refused
+    answered_on: Mapped[date] = mapped_column(Date)
+    reasons: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    also_true: Mapped[list[str]] = mapped_column(default=list)
+    score: Mapped[dict[str, Any] | None]
+    user_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class CaseUsage(Base):
+    """One row per case and month. Kept when the case is deleted, so deleting does not free up a place."""
+
+    __tablename__ = "case_usage"
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    case_id: Mapped[str] = mapped_column(String(32), primary_key=True)
 
 
 class AuditEvent(Base):

@@ -53,6 +53,12 @@
   </div>
 </section>
 
+{% if credit %}<section class="panel"><header><h2>Next to the examination</h2></header><div class="in tools">
+  <div><a href="/cases/{{ case.id }}/credit-check">Check the credit</a><p>Before you ship: terms to have amended, deadlines, documents to collect.</p></div>
+  <div><a href="/cases/{{ case.id }}/drafts">Draft documents</a><p>Invoice, packing list, draft and certificates, worded as the credit asks.</p></div>
+  <div><a href="/cases/{{ case.id }}/answer">{{ "The bank's answer" if answer else "Record the bank's answer" }}</a><p>{% if answer %}{{ answer.bank_name }} {{ answer.outcome }} the documents on {{ answer.answered_on|nice_date }}.{% else %}Accepted or refused, and why. It helps with the next credit from this bank.{% endif %}</p></div>
+  <div><a href="/cases/{{ case.id }}/share">Remove the names</a><p>A copy to share or test with, without anyone's name in it.</p></div></div></section>{% endif %}
+
 <section class="panel">
   <header><h2>Documents to present</h2><span class="soft small">{{ documents|length }} added</span></header>
   {% if documents %}<div class="scroll"><table>

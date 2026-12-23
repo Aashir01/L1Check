@@ -24,6 +24,8 @@
     {% if f.expected or f.found %}<dl class="versus">{% if f.expected %}<div><dt>Credit or rule</dt><dd>{{ f.expected }}</dd></div>{% endif %}{% if f.found %}<div><dt>Document</dt><dd>{{ f.found }}</dd></div>{% endif %}</dl>{% endif %}
     {% if f.fix %}<p class="fix">{{ f.fix }}</p>{% endif %}
     <p class="small soft">{{ f.cites|join(", ") }}</p>
+    {% if bank and bank.seen(f.rule_id) %}<p class="small"><span class="tag discrepancy">Refused before</span> {{ bank.name }} refused you for this {{ bank.seen(f.rule_id) }} time{{ "s" if bank.seen(f.rule_id) != 1 }}: {{ bank.wordings[f.rule_id][0] }}</p>
+    {% elif bank and bank.elsewhere[f.rule_id] %}<p class="small"><span class="tag review">Refused elsewhere</span> {{ bank.elsewhere[f.rule_id] }} other workspaces were refused for this by {{ bank.name }}.</p>{% endif %}
     <div class="decision">
     {% if d.decision %}<p><b>{{ d.decision.user_name }}</b> marked this as a discrepancy{% if d.decision.note %}: {{ d.decision.note }}{% endif %}</p>
       <form method="post" action="{{ base }}/decide">{{ token() }}<input type="hidden" name="key" value="{{ f.key }}"><button class="link" name="verdict" value="undo">Undo</button></form>
@@ -40,5 +42,6 @@
   {% for d in view.of("pass") %}{% set f = d.finding %}<tr id="{{ f.key }}"><td>{{ f.title }}</td><td>{{ f.doc_names|unique|join(", ") }}</td><td>{{ f.message }}
     {% if d.decision %}<div class="decision"><b>{{ d.decision.user_name }}</b> cleared this{% if d.decision.note %}: {{ d.decision.note }}{% endif %}
       <form method="post" action="{{ base }}/decide">{{ token() }}<input type="hidden" name="key" value="{{ f.key }}"><button class="link" name="verdict" value="undo">Undo</button></form></div>{% endif %}</td><td class="small soft">{{ f.cites|join(", ") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if not answer %}<p>When the bank has answered, <a href="/cases/{{ case.id }}/answer">record what it said</a>.</p>{% endif %}
 <p class="small soft">This examination compares data and applies published rules. It does not verify that documents are genuine, and the bank makes the final decision. A person should read the credit and the documents before they are presented.</p>
 {% endblock %}

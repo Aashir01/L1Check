@@ -15,7 +15,8 @@ from l1check.config import Settings
 from l1check.db import AuditEvent, Base, Case, Database, File, User, now
 from l1check.extraction import ExtractionError, Extractor
 from l1check.fields import DocType
-from l1check.services import NotFound, Storage, UserError
+from l1check.services import NotFound, UserError
+from l1check.storage import FolderStorage, Storage
 from l1check.worker import Worker
 
 
@@ -35,7 +36,7 @@ def db(database: Database) -> Iterator[Session]:
 
 @pytest.fixture
 def storage(settings: Settings) -> Storage:
-    return Storage(settings.data_dir)
+    return FolderStorage(settings.data_dir)
 
 
 @pytest.fixture

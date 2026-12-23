@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Draft documents{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% block body %}
+{% set s = d.shipment %}
+{% macro box(name, label, value, hint="", type="text", place="") %}<div><label for="{{ name }}">{{ label }}</label><input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value if value is not none else '' }}" placeholder="{{ place }}" maxlength="1000">{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}</div>{% endmacro %}
+<p class="crumb"><a href="/">Cases</a> / <a href="/cases/{{ case.id }}">{{ case.title }}</a></p>
+<div class="head"><div><h1>Draft documents</h1><p class="soft">Names, goods and wording come from the credit. You add what the credit cannot know.</p></div>
+  {% if case.shipment %}<div class="row"><a class="btn" href="/cases/{{ case.id }}/drafts/all.zip">Download all as Word</a>
+  {% if not d.missing %}<form method="post" action="/cases/{{ case.id }}/drafts/add">{{ token() }}<button class="btn main" type="submit">Add to the case</button></form>{% endif %}</div>{% endif %}</div>
+<section class="panel"><header><h2>Shipment details</h2><span class="soft small">Typed once, used on every document</span></header>
+  <form class="in stack" method="post" action="/cases/{{ case.id }}/drafts">{{ token() }}
+    <div class="grid2">
+      {{ box("invoice_number", "Invoice number", s.invoice_number) }}
+      {{ box("invoice_date", "Invoice date", s.invoice_date, type="date") }}
+      {{ box("quantity", "Quantity shipped" ~ (" (" ~ goods.unit ~ ")" if goods.unit else ""), s.quantity, place=("The credit says " ~ "{:,f}".format(goods.quantity)) if goods.quantity else "") }}
+      {{ box("unit_price", "Unit price", s.unit_price, place=("The credit says " ~ goods.unit_price) if goods.unit_price else "") }}
+      {{ box("packages", "Number and kind of packages", s.packages, place="500 CARTONS") }}
+      {{ box("gross_weight", "Gross weight", s.gross_weight, place="11,250 KGS") }}
+      {{ box("net_weight", "Net weight", s.net_weight, place="10,500 KGS") }}
+      {{ box("marks", "Shipping marks", s.marks) }}
+      {{ box("vessel", "Vessel and voyage", s.vessel) }}
+      {{ box("containers", "Container numbers", s.containers) }}
+      {{ box("shipped_on", "Shipped on", s.shipped_on, type="date") }}
+      {{ box("documents_date", "Date for the draft and certificates", s.documents_date, hint="Left empty, the shipment date is used.", type="date") }}
+      {{ box("signatory", "Who signs, and as what", s.signatory, place="A. Khan, Export Manager") }}
+    </div><button class="btn main" type="submit">Save</button></form></section>
+{% if case.shipment %}
+{% if d.missing %}<p class="notice"><b>Still to fill in:</b> {{ d.missing|join(", ") }}.</p>{% endif %}
+{% if d.problems %}<section class="panel"><header><h2>Put right before printing</h2></header>{% for f in d.problems %}<article class="finding"><p class="where">{{ f.doc_names|unique|join(", ") }} · {{ f.rule_id }}</p><h3>{{ f.message }}</h3>{% if f.expected or f.found %}<dl class="versus">{% if f.expected %}<div><dt>Credit or rule</dt><dd>{{ f.expected }}</dd></div>{% endif %}{% if f.found %}<div><dt>Draft</dt><dd>{{ f.found }}</dd></div>{% endif %}</dl>{% endif %}</article>{% endfor %}</section>
+{% elif not d.missing %}<p class="notice">The drafts were read back and examined against the credit. No discrepancy was found in them.</p>{% endif %}
+{% endif %}
+{% macro sheets(title, hint, group) %}{% if group %}<section class="panel"><header><h2>{{ title }}</h2><span class="soft small">{{ hint }}</span></header><div class="in stack">
+  {% for x in group %}<details><summary>{{ x.title|capitalize }}</summary><p class="small"><a href="/cases/{{ case.id }}/drafts/{{ x.name }}.docx">Download as Word</a></p><pre class="paper">{{ as_text(x) }}</pre></details>{% endfor %}</div></section>{% endif %}{% endmacro %}
+{{ sheets("Your own documents", "Print on your letterhead and sign", d.sheets) }}
+{{ sheets("Instructions for others", "Send these to whoever issues the document", d.letters) }}
+<p class="small soft">A certificate states a fact. Sign it only when it is true: if it says documents were sent, send them first.</p>
+{% endblock %}

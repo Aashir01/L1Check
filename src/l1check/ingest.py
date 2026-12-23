@@ -90,13 +90,15 @@ def _docx_text(data: bytes) -> str:
         if isinstance(block, Paragraph):
             out.append(block.text)
         elif isinstance(block, Table):
+            rows = []
             for row in block.rows:
-                cells: list[str] = []
-                for cell in row.cells:  # merged cells repeat
-                    t = " ".join(cell.text.split())
-                    if not cells or cells[-1] != t:
-                        cells.append(t)
-                out.append("    ".join(cells))
+                cells = [(" ".join(c.text.split()), c._tc) for c in row.cells]
+                # A merged cell comes back once for every column it spans.
+                rows.append([t if i == 0 or tc is not cells[i - 1][1] else "" for i, (t, tc) in enumerate(cells)])
+            # Columns have to line up, because the reader finds a figure by the heading above it.
+            columns = max((len(r) for r in rows), default=0)
+            widths = [max((len(r[i]) for r in rows if i < len(r)), default=0) + 4 for i in range(columns)]
+            out += ["".join(t.ljust(w) for t, w in zip(r, widths, strict=False)).rstrip() for r in rows]
     return "\n".join(out)
 
 

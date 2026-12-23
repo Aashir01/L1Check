@@ -10,7 +10,8 @@ from . import security
 from .config import Settings
 from .db import Database
 from .extraction import Extractor
-from .services import Storage, claim_job, process_file
+from .services import claim_job, process_file
+from .storage import Storage
 
 log = logging.getLogger(__name__)
 
