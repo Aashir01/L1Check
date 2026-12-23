@@ -1,0 +1,49 @@
+# docker compose up --build
+# Web app, a separate reading process, and Postgres. Settings come from .env (see .env.example).
+
+x-app: &app
+  build: .
+  image: l1check
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    L1CHECK_DATABASE_URL: postgresql+psycopg://l1check:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/l1check
+    L1CHECK_WORKER: external
+  volumes:
+    - files:/data
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:${L1CHECK_PORT:-8000}:8000"
+
+  worker:
+    <<: *app
+    command: ["l1check", "worker"]
+    healthcheck:
+      disable: true
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: l1check
+      POSTGRES_DB: l1check
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U l1check"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  files:
+  db:

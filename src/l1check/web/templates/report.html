@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Examination of {{ lc.number }}</title><style>{{ css|safe }}</style></head>
+<body>
+<h1>Document examination report</h1>
+<p class="soft">{{ title }}</p>
+<p class="stamp {{ view.outcome.value }}">{{ view.outcome.label }}</p>
+<p>{{ view.of("discrepancy")|length }} discrepancies, {{ view.of("review")|length }} points for a person to check, {{ view.of("warning")|length }} cautions, {{ view.of("pass")|length }} points in order.</p>
+<h2>Credit and presentation</h2>
+<table class="facts">
+<tr><th>Credit number</th><td>{{ lc.number }}{% if lc.amendments %} ({{ lc.amendments|join(", ") }}){% endif %}</td></tr>
+<tr><th>Issuing bank</th><td>{{ (lc.issuing_bank or "not stated").split("\n")[0] }}</td></tr>
+<tr><th>Applicant</th><td>{{ lc.applicant.split("\n")[0] }}</td></tr>
+<tr><th>Beneficiary</th><td>{{ lc.beneficiary.split("\n")[0] }}</td></tr>
+<tr><th>Credit amount</th><td>{{ lc.currency }} {{ "{:,.2f}".format(lc.amount) if lc.amount is not none else "not read" }}</td></tr>
+<tr><th>Amount claimed</th><td>{{ r.claimed or "not read" }}</td></tr>
+<tr><th>Shipment date</th><td>{{ r.shipment_date|nice_date }} (latest allowed: {{ lc.latest_shipment|nice_date }})</td></tr>
+<tr><th>Presentation date</th><td>{{ r.presentation_date|nice_date }} (last day: {{ r.last_presentation_date|nice_date }}, credit expires {{ lc.expiry_date|nice_date }})</td></tr>
+<tr><th>Bank must respond by</th><td>{{ r.respond_by|nice_date }}, five banking days after presentation (UCP 600 art. 14(b))</td></tr>
+</table>
+<h2>Documents examined</h2>
+<table><tr><th>Document</th><th>Number</th><th>Date</th><th>Originals</th><th>Copies</th></tr>
+{% for d in r.documents %}<tr><td>{{ d.label }}{% if d.disregarded %} (not required, disregarded){% endif %}</td><td>{{ d.number or "" }}</td><td>{{ d.date or "" }}</td><td>{{ d.originals if d.originals is not none else "not stated" }}</td><td>{{ d.copies if d.copies is not none else "not stated" }}</td></tr>{% endfor %}</table>
+{% for s in sections if s.value != "pass" %}{% set group = view.of(s) %}{% if group %}
+<h2 class="{{ s.value }}">{{ {"discrepancy": "Discrepancies", "review": "For a person to check", "warning": "Cautions"}[s.value] }}</h2>
+{% for d in group %}{% set f = d.finding %}<article><p class="soft">{{ loop.index }}. {{ f.doc_names|unique|join(", ") or "The credit and the set" }} · {{ f.title }} · {{ f.rule_id }}</p><h3>{{ f.message }}</h3>
+{% if f.expected or f.found %}<div class="vs">{% if f.expected %}<div><span>Credit or rule</span><p>{{ f.expected }}</p></div>{% endif %}{% if f.found %}<div><span>Document</span><p>{{ f.found }}</p></div>{% endif %}</div>{% endif %}
+{% if f.fix %}<p>{{ f.fix }}</p>{% endif %}<p class="soft">{{ f.cites|join(", ") }}</p>
+{% if d.decision %}<p class="note">Marked as a discrepancy by {{ d.decision.user_name }} on {{ d.decision.created_at|nice_date }}{% if d.decision.note %}: {{ d.decision.note }}{% endif %}</p>{% endif %}</article>{% endfor %}
+{% endif %}{% endfor %}
+<h2>In order</h2>
+<table><tr><th>Point</th><th>Document</th><th>Result</th></tr>
+{% for d in view.of("pass") %}{% set f = d.finding %}<tr><td>{{ f.title }}</td><td>{{ f.doc_names|unique|join(", ") }}</td><td>{{ f.message }}{% if d.decision %} <b>Cleared by {{ d.decision.user_name }}</b> on {{ d.decision.created_at|nice_date }}{% if d.decision.note %}: {{ d.decision.note }}{% endif %}{% endif %}</td></tr>{% endfor %}</table>
+<footer>Examined {{ r.examined_at|nice_date }} at {{ r.examined_at.strftime("%H:%M") }} UTC with L1Check {{ r.engine_version }}. This report compares data and applies published rules. It does not verify that documents are genuine, and the bank makes the final decision.</footer>
+</body></html>

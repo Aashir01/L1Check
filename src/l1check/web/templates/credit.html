@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Letter of credit{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Cases</a> / <a href="/cases/{{ case.id }}">{{ case.title }}</a></p>
+<div class="head"><div><h1>Letter of credit</h1><p class="soft">Fields carry their SWIFT MT700 numbers. Correct anything that was read wrongly.{% if credit and credit.amendments %} Amendments are applied on top of these fields when you examine.{% endif %}</p></div>
+{% if f and f.storage_key %}<a class="btn" href="/cases/{{ case.id }}/files/{{ f.id }}/raw" target="_blank" rel="noopener">Open the file</a>{% endif %}</div>
+{% macro row(t) %}<div class="field"><label for="t_{{ t }}"><code>{{ t }}</code> {{ names[t] }}</label>
+  {% set v = tags.get(t, "") %}<textarea class="mono" spellcheck="false" id="t_{{ t }}" name="t_{{ t }}" rows="{{ [[v.split('\n')|length, 1]|max, 24]|min }}">{{ v }}</textarea>
+  {% if t in ("31D", "31C", "44C") %}<p class="hint">Year, month, day as YYMMDD{{ ", then the place" if t == "31D" }}.</p>{% elif t == "32B" %}<p class="hint">Currency and amount, for example USD125000,00.</p>{% elif t in ("46A", "47A") %}<p class="hint">Start each item on a new line with +.</p>{% endif %}</div>{% endmacro %}
+<form class="panel" method="post" action="/cases/{{ case.id }}/credit"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="in">{% for t in shown %}{{ row(t) }}{% endfor %}
+  <details><summary>Fields not in this credit</summary>{% for t in more %}{{ row(t) }}{% endfor %}</details></div>
+  <div class="savebar row"><button class="btn main" type="submit">Save</button><a href="/cases/{{ case.id }}">Cancel</a></div>
+</form>
+{% if credit and (credit.requirements or credit.conditions) %}<section class="panel"><header><h2>How this was understood</h2></header>
+  <div class="scroll"><table><thead><tr><th>Field</th><th>Text</th><th>Read as</th></tr></thead><tbody>
+  {% for r in credit.requirements %}<tr><td class="nowrap"><code>46A</code> {{ r.index }}</td><td class="pre">{{ r.text }}</td><td>{{ r.label if r.doc_types[0].value != "other" else "Other document" }}<br><span class="soft small">{% if r.originals is not none %}{{ r.originals }} original{{ "s" if r.originals != 1 }}{% endif %}{% if r.copies %}, {{ r.copies }} cop{{ "ies" if r.copies != 1 else "y" }}{% endif %}{% if r.full_set %} full set{% endif %}</span></td></tr>{% endfor %}
+  {% for c in credit.conditions %}<tr><td class="nowrap"><code>47A</code> {{ c.index }}</td><td class="pre">{{ c.text }}</td><td>{{ "For a person to check" if c.kind == "unrecognised" else c.kind.replace("_", " ")|capitalize }}</td></tr>{% endfor %}
+  </tbody></table></div></section>{% endif %}
+{% endblock %}

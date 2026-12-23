@@ -1,0 +1,16 @@
+{
+  "title": "Clean presentation",
+  "summary": "Bed linen from Karachi to Jebel Ali. Every document agrees with the credit.",
+  "presentation_date": "2026-05-04",
+  "credit": "credit.txt",
+  "documents": [
+    {"file": "draft.txt", "originals": 1, "copies": 0},
+    {"file": "invoice.txt", "originals": 3, "copies": 0},
+    {"file": "bill_of_lading.txt", "originals": 3, "copies": 3},
+    {"file": "insurance.txt", "originals": 1, "copies": 1},
+    {"file": "packing_list.txt", "originals": 1, "copies": 2},
+    {"file": "certificate_of_origin.txt", "originals": 1, "copies": 1},
+    {"file": "beneficiary_certificate.txt", "originals": 1, "copies": 0}
+  ],
+  "expected": []
+}

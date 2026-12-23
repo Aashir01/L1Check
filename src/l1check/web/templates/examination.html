@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Examination of {{ lc.number }}{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% block body %}
+{% set base = "/cases/" ~ case.id ~ "/examinations/" ~ view.row.id %}
+<p class="crumb"><a href="/">Cases</a> / <a href="/cases/{{ case.id }}">{{ case.title }}</a></p>
+<div class="head"><div><h1>Examination</h1><p class="soft">Credit <span class="mono">{{ lc.number }}</span>, examined {{ r.examined_at|nice_date }} at {{ r.examined_at.strftime("%H:%M") }} UTC</p></div>
+  <div class="row"><a class="btn" href="{{ base }}/report" target="_blank" rel="noopener">Print or save as PDF</a>
+  <details><summary>Other formats</summary><ul class="small"><li><a href="{{ base }}/corrections.txt" target="_blank" rel="noopener">List of corrections</a></li><li><a href="{{ base }}/refusal.txt" target="_blank" rel="noopener">Draft refusal notice (art. 16)</a></li><li><a href="{{ base }}/report.html">HTML file</a></li><li><a href="{{ base }}/report.csv">CSV</a></li><li><a href="{{ base }}/report.json">JSON</a></li></ul></details></div></div>
+{% if outdated %}<p class="notice">{{ "The case has changed since this examination." if newest else "This is an earlier examination." }} <a href="/cases/{{ case.id }}">Go to the case</a> to examine it again.</p>{% endif %}
+
+<section class="panel">
+  <div class="verdict"><p class="stamp {{ view.outcome.value }}">{{ view.outcome.label }}</p>
+    <div class="counts">{% for s in sections %}<a class="{{ s.value }}" href="#{{ s.value }}"><b>{{ view.of(s)|length }}</b><span>{{ {"discrepancy": "Discrepancies", "review": "Need a person", "warning": "Cautions", "pass": "In order"}[s.value] }}</span></a>{% endfor %}</div></div>
+  <ol class="track" aria-label="Dates">{% for t in track %}<li class="{{ 'act' if t.act }} {{ 'late' if t.late }}"><b>{{ t.date|nice_date }}</b>{{ t.label }}{% if t.late %}, too late{% endif %}</li>{% endfor %}</ol>
+</section>
+
+{% for s in sections if s.value != "pass" %}{% set group = view.of(s) %}{% if group %}
+<section class="panel" id="{{ s.value }}"><header><h2>{{ {"discrepancy": "Discrepancies", "review": "For a person to check", "warning": "Cautions"}[s.value] }}</h2>
+  <span class="soft small">{{ {"discrepancy": "A bank can refuse the documents for any one of these.", "review": "The program could not settle these.", "warning": "Not discrepancies, but worth a look."}[s.value] }}</span></header>
+  {% for d in group %}{% set f = d.finding %}<article class="finding" id="{{ f.key }}">
+    <p class="where">{% if f.doc_names %}{{ f.doc_names|unique|join(", ") }}{% else %}The credit and the set{% endif %} · {{ f.title }} · {{ f.rule_id }}</p>
+    <h3>{{ f.message }}</h3>
+    {% if f.expected or f.found %}<dl class="versus">{% if f.expected %}<div><dt>Credit or rule</dt><dd>{{ f.expected }}</dd></div>{% endif %}{% if f.found %}<div><dt>Document</dt><dd>{{ f.found }}</dd></div>{% endif %}</dl>{% endif %}
+    {% if f.fix %}<p class="fix">{{ f.fix }}</p>{% endif %}
+    <p class="small soft">{{ f.cites|join(", ") }}</p>
+    <div class="decision">
+    {% if d.decision %}<p><b>{{ d.decision.user_name }}</b> marked this as a discrepancy{% if d.decision.note %}: {{ d.decision.note }}{% endif %}</p>
+      <form method="post" action="{{ base }}/decide">{{ token() }}<input type="hidden" name="key" value="{{ f.key }}"><button class="link" name="verdict" value="undo">Undo</button></form>
+    {% else %}<details><summary>{{ "Not a discrepancy?" if s.value == "discrepancy" else "Settle this" }}</summary>
+      <form class="stack" method="post" action="{{ base }}/decide">{{ token() }}<input type="hidden" name="key" value="{{ f.key }}">
+        <div><label for="n{{ f.key }}">{{ "Why not" if s.value == "discrepancy" else "Note" }}</label><textarea id="n{{ f.key }}" name="note" rows="2" maxlength="2000" {% if s.value == "discrepancy" %}required{% endif %}></textarea><p class="hint">This goes into the report with your name.</p></div>
+        <div class="row"><button class="btn sm" name="verdict" value="clear">{{ "Clear it" if s.value == "discrepancy" else "It is in order" }}</button>{% if s.value != "discrepancy" %}<button class="btn sm danger" name="verdict" value="discrepancy">It is a discrepancy</button>{% endif %}</div>
+      </form></details>{% endif %}</div>
+  </article>{% endfor %}</section>
+{% endif %}{% endfor %}
+
+<section class="panel" id="pass"><header><h2>In order</h2><span class="soft small">{{ view.of("pass")|length }} points checked</span></header>
+  <div class="scroll"><table class="passed"><thead><tr><th>Point</th><th>Document</th><th>Result</th><th>Source</th></tr></thead><tbody>
+  {% for d in view.of("pass") %}{% set f = d.finding %}<tr id="{{ f.key }}"><td>{{ f.title }}</td><td>{{ f.doc_names|unique|join(", ") }}</td><td>{{ f.message }}
+    {% if d.decision %}<div class="decision"><b>{{ d.decision.user_name }}</b> cleared this{% if d.decision.note %}: {{ d.decision.note }}{% endif %}
+      <form method="post" action="{{ base }}/decide">{{ token() }}<input type="hidden" name="key" value="{{ f.key }}"><button class="link" name="verdict" value="undo">Undo</button></form></div>{% endif %}</td><td class="small soft">{{ f.cites|join(", ") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<p class="small soft">This examination compares data and applies published rules. It does not verify that documents are genuine, and the bank makes the final decision. A person should read the credit and the documents before they are presented.</p>
+{% endblock %}

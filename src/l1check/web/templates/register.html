@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Create an account{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block body %}
+<h1>Create an account</h1>
+<section class="panel"><form class="in stack" method="post" action="/register">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div><label for="name">Your name</label><input id="name" name="name" autocomplete="name" required maxlength="200" value="{{ form.name or '' }}"></div>
+  <div><label for="workspace">Company</label><input id="workspace" name="workspace" autocomplete="organization" maxlength="200" value="{{ form.workspace or '' }}">
+    <p class="hint">Colleagues you add later will see the same cases.</p></div>
+  <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required value="{{ form.email or '' }}"></div>
+  <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+    <p class="hint">At least 10 characters.</p></div>
+  <button class="btn main" type="submit">Create account</button>
+</form></section>
+<p>Already have an account? <a href="/login">Sign in</a></p>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Rules{% endblock %}
+{% block body %}
+<div class="head"><div><h1>Rules</h1><p class="soft">The {{ total }} checks every examination runs. References are to UCP 600 and ISBP 745, published by the ICC. The descriptions are ours. Read the articles themselves for the exact wording.</p></div></div>
+{% for title, rules in groups %}<section class="panel"><header><h2>{{ title }}</h2></header><div class="scroll"><table><thead><tr><th>Rule</th><th>What it checks</th><th>Source</th></tr></thead><tbody>
+{% for r in rules %}<tr id="{{ r.id }}"><td class="nowrap"><code>{{ r.id }}</code></td><td><b>{{ r.title }}</b><br>{{ r.about }}</td><td class="small soft">{{ r.cites|join(", ") }}</td></tr>{% endfor %}</tbody></table></div></section>{% endfor %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}New case{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Cases</a></p>
+<h1>New case</h1>
+<br>
+<form class="panel" method="post" action="/cases" enctype="multipart/form-data"><div class="in stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid2">
+    <div><label for="title">Title</label><input id="title" name="title" required maxlength="200" placeholder="Buyer, shipment or credit number"></div>
+    <div><label for="pd">Presentation date</label><input id="pd" name="presentation_date" type="date" required value="{{ today }}"><p class="hint">The day the documents reach the bank.</p></div>
+    <div><label for="drawn">Already drawn under this credit</label><input id="drawn" name="drawn_to_date" inputmode="decimal" placeholder="0.00"><p class="hint">Leave empty for the first drawing.</p></div>
+  </div>
+  <div><label for="credit">Letter of credit</label><input id="credit" name="credit" type="file" accept="{{ accepted }}"><p class="hint">The MT700 as text or PDF works best. You can also add it later.</p></div>
+  <div><label for="ct">Or paste the MT700</label><textarea id="ct" class="mono" name="credit_text" rows="8" spellcheck="false" placeholder=":40A:IRREVOCABLE&#10;:20:..."></textarea></div>
+  <button class="btn main" type="submit">Create case</button>
+</div></form>
+{% endblock %}

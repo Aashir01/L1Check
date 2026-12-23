@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Cases{% endblock %}
+{% block body %}
+<div class="head"><div><h1>Cases</h1></div><a class="btn main" href="/cases/new">New case</a></div>
+{% if not total and not q %}
+<section class="panel"><div class="in stack">
+  <h2>Nothing here yet</h2>
+  <p>A case is one presentation: a letter of credit and the documents you plan to send under it. Start your own, or open an example to see what an examination looks like.</p>
+  <div class="row">
+    <form method="post" action="/examples/discrepant"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Example with discrepancies</button></form>
+    <form method="post" action="/examples/clean"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Clean example</button></form>
+  </div>
+</div></section>
+{% else %}
+<section class="panel">
+  <header><form class="row" method="get" action="/" role="search">
+    <label class="visually-hidden" for="q">Search by title</label><input id="q" name="q" type="search" value="{{ q }}" placeholder="Search by title">
+    <button class="btn">Search</button></form>
+    <span class="soft small">{{ total }} case{{ "s" if total != 1 }}</span></header>
+  {% if rows %}
+  <div class="scroll"><table>
+    <thead><tr><th>Case</th><th>Presented</th><th>Documents</th><th>Result</th><th>Changed</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td><a href="/cases/{{ r.case.id }}">{{ r.case.title }}</a></td>
+      <td class="nowrap">{{ r.case.presentation_date|nice_date }}</td>
+      <td class="num">{{ r.documents }}</td>
+      <td>{% if r.outcome %}<span class="tag {{ r.outcome }}">{{ {"discrepant": "Discrepancies", "review": "Points to check", "clean": "No discrepancies"}[r.outcome] }}</span>{% else %}<span class="soft">Not examined</span>{% endif %}</td>
+      <td class="nowrap soft">{{ r.case.updated_at|ago }}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="in">No case has "{{ q }}" in its title. <a href="/">Show all</a></p>{% endif %}
+</section>
+{% if pages > 1 %}<nav class="row" aria-label="Pages">
+  {% if p > 1 %}<a href="/?p={{ p - 1 }}&amp;q={{ q|urlencode }}">Newer</a>{% endif %}<span class="soft">Page {{ p }} of {{ pages }}</span>
+  {% if p < pages %}<a href="/?p={{ p + 1 }}&amp;q={{ q|urlencode }}">Older</a>{% endif %}</nav>{% endif %}
+{% endif %}
+{% endblock %}

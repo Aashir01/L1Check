@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ title }}</h1>
+<p>{{ message }}</p>
+{% if rid %}<p class="soft small">Reference: <code>{{ rid }}</code></p>{% endif %}
+<p><a href="/">Go to your cases</a></p>
+{% endblock %}

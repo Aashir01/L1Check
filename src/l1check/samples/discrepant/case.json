@@ -1,0 +1,15 @@
+{
+  "title": "Presentation with discrepancies",
+  "summary": "The same shipment, sent late, overdrawn and with errors on most documents.",
+  "presentation_date": "2026-05-21",
+  "credit": "credit.txt",
+  "documents": [
+    {"file": "draft.txt", "originals": 1, "copies": 0},
+    {"file": "invoice.txt", "originals": 1, "copies": 1},
+    {"file": "bill_of_lading.txt", "originals": 2, "copies": 0},
+    {"file": "insurance.txt", "originals": 1, "copies": 1},
+    {"file": "packing_list.txt", "originals": 1, "copies": 2},
+    {"file": "certificate_of_origin.txt", "originals": 1, "copies": 1}
+  ],
+  "expected": ["IN-05", "IN-07", "IN-09", "IN-10", "IS-03", "IS-04", "IS-05", "PR-03", "PR-04", "PR-05", "PR-08", "TR-02", "TR-05", "TR-06", "XD-01"]
+}

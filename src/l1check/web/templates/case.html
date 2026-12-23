@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ case.title }}{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro state(f) %}
+  {% if f.status in ("queued", "processing") %}<span class="tag reading">Reading</span>{% if f.error %}<p class="small soft">{{ f.error }}</p>{% endif %}
+  {% elif f.status == "failed" %}<span class="tag failed">Not read</span>
+  {% elif f.reviewed_at %}<span class="tag ready">Checked by you</span>
+  {% else %}<span class="tag">Read</span>{% endif %}
+{% endmacro %}
+{% block body %}
+<p class="crumb"><a href="/">Cases</a></p>
+<div class="head">
+  <div><h1>{{ case.title }}</h1><p class="soft">Presentation on {{ case.presentation_date|nice_date }}{% if credit and credit.number %}, credit <span class="mono">{{ credit.number }}</span>{% endif %}</p></div>
+  <form method="post" action="/cases/{{ case.id }}/examine">{{ token() }}<button class="btn main" type="submit" {% if blockers %}disabled data-off="1" aria-describedby="why"{% endif %}>{{ "Examine again" if latest else "Examine" }}</button></form>
+</div>
+{% if blockers %}<p id="why" class="notice"><b>Before you can examine:</b> {{ blockers|join(" ") }}</p>{% endif %}
+{% if pending %}<div data-status-url="/cases/{{ case.id }}/status" data-state="{% set ns = namespace(s=[]) %}{% for f in case.files %}{% set ns.s = ns.s + [f.id ~ f.status] %}{% endfor %}{{ ns.s|sort|join(',') }}"></div>{% endif %}
+
+{% if latest %}
+<section class="panel"><header><h2>Latest result</h2><a href="/cases/{{ case.id }}/examinations/{{ latest.row.id }}">Open the examination</a></header>
+  <div class="in row"><span class="tag {{ latest.outcome.value }}">{{ latest.outcome.label }}</span>
+    <span>{{ latest.of("discrepancy")|length }} discrepancies, {{ latest.of("review")|length }} for a person to check, {{ latest.of("warning")|length }} cautions</span>
+    {% if outdated %}<span class="soft">The case has changed since. Examine it again.</span>{% endif %}</div></section>
+{% endif %}
+
+<section class="panel">
+  <header><h2>Letter of credit</h2>{% if credit_file and credit_file.status in ("ready", "failed") %}<a href="/cases/{{ case.id }}/credit">{{ "Check or correct it" if credit else "Type it in" }}</a>{% elif not credit_file %}<a href="/cases/{{ case.id }}/credit">Type it in instead</a>{% endif %}</header>
+  <div class="in stack">
+  {% if credit_file %}
+    <div class="row">{{ state(credit_file) }}<span>{% if credit_file.storage_key %}<a href="/cases/{{ case.id }}/files/{{ credit_file.id }}/raw" target="_blank" rel="noopener">{{ credit_file.filename }}</a>{% else %}{{ credit_file.filename }}{% endif %}</span>
+      {% if credit_file.status == "failed" %}<form method="post" action="/cases/{{ case.id }}/files/{{ credit_file.id }}/reread">{{ token() }}<button class="btn sm" type="submit">Try again</button></form>{% endif %}</div>
+    {% if credit_file.status == "failed" %}<p class="error">{{ credit_file.error }}</p>{% endif %}
+  {% endif %}
+  {% if credit %}
+    <dl class="facts">
+      <div><dt>Amount</dt><dd>{{ credit.currency }} {{ "{:,.2f}".format(credit.amount) if credit.amount is not none else "not read" }}{% if credit.tolerance_plus is not none %} (+{{ credit.tolerance_plus }}/-{{ credit.tolerance_minus }}%){% endif %}</dd></div>
+      <div><dt>Applicant</dt><dd>{{ credit.applicant.split("\n")[0] or "not read" }}</dd></div>
+      <div><dt>Beneficiary</dt><dd>{{ credit.beneficiary.split("\n")[0] or "not read" }}</dd></div>
+      <div><dt>Latest shipment</dt><dd>{{ credit.latest_shipment|nice_date }}</dd></div>
+      <div><dt>Expiry</dt><dd>{{ credit.expiry_date|nice_date }}</dd></div>
+      <div><dt>Documents asked for</dt><dd>{{ credit.requirements|length }}</dd></div>
+    </dl>
+    {% if credit.warnings %}<ul class="error">{% for w in credit.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+  {% endif %}
+  {% for a in amendments %}<div class="row">{{ state(a) }}<span>Amendment: {{ a.filename }}</span>
+    <form method="post" action="/cases/{{ case.id }}/files/{{ a.id }}/delete" data-confirm="Remove this amendment?">{{ token() }}<button class="link" type="submit">Remove</button></form></div>
+    {% if a.status == "failed" %}<p class="error">{{ a.error }}</p>{% endif %}{% endfor %}
+  <details {% if not credit_file %}open{% endif %}><summary>{{ "Replace the credit or add an amendment" if credit_file else "Upload the credit" }}</summary>
+    <form class="row end" method="post" action="/cases/{{ case.id }}/files" enctype="multipart/form-data">{{ token() }}
+      <div><label for="cf">File</label><input id="cf" type="file" name="files" accept="{{ accepted }}" required></div>
+      <div><label for="cr">This is</label><select id="cr" name="role"><option value="credit">The credit (MT700)</option>{% if credit_file %}<option value="amendment">An amendment (MT707)</option>{% endif %}</select></div>
+      <button class="btn" type="submit">Upload</button></form></details>
+  </div>
+</section>
+
+<section class="panel">
+  <header><h2>Documents to present</h2><span class="soft small">{{ documents|length }} added</span></header>
+  {% if documents %}<div class="scroll"><table>
+    <thead><tr><th>Document</th><th>File</th><th>Originals</th><th>Copies</th><th>State</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{% for f in documents %}{% set d = data.get(f.id) %}<tr>
+      <td>{% if d %}<a href="/cases/{{ case.id }}/files/{{ f.id }}">{{ d.label }}</a>{% if d.get("number") %}<br><span class="mono soft">{{ d.get("number") }}</span>{% endif %}{% elif f.role == "bundle" %}Several documents in one file{% elif f.status == "failed" %}<a href="/cases/{{ case.id }}/files/{{ f.id }}">Enter by hand</a>{% else %}<span class="soft">Not known yet</span>{% endif %}</td>
+      <td class="small">{% if f.storage_key %}<a href="/cases/{{ case.id }}/files/{{ f.id }}/raw" target="_blank" rel="noopener">{{ f.filename }}</a>{% else %}{{ f.filename }}{% endif %}{% if f.status == "failed" %}<p class="soft">{{ f.error }}</p>{% endif %}</td>
+      <td class="num">{{ f.originals if f.originals is not none else "not set" }}</td><td class="num">{{ f.copies if f.copies is not none else "not set" }}</td>
+      <td>{{ state(f) }}</td>
+      <td class="nowrap"><div class="row">
+        {% if f.status == "failed" and f.storage_key %}<form method="post" action="/cases/{{ case.id }}/files/{{ f.id }}/reread">{{ token() }}<button class="link" type="submit">Try again</button></form>{% endif %}
+        <form method="post" action="/cases/{{ case.id }}/files/{{ f.id }}/delete" data-confirm="Remove {{ f.filename }} from this case?">{{ token() }}<button class="link" type="submit">Remove</button></form></div></td>
+    </tr>{% endfor %}</tbody></table></div>{% endif %}
+  <div class="in stack">
+    <form class="row end" method="post" action="/cases/{{ case.id }}/files" enctype="multipart/form-data">{{ token() }}
+      <div><label for="df">Add files</label><input id="df" type="file" name="files" accept="{{ accepted }}" multiple required></div>
+      <div><label for="dr">Each file holds</label><select id="dr" name="role"><option value="document">One document</option><option value="bundle">Several documents (PDF)</option></select></div>
+      <div><label for="dt">Type</label><select id="dt" name="doc_type"><option value="">Work it out</option>{% for t in DocType %}<option value="{{ t.value }}">{{ t.label }}</option>{% endfor %}</select></div>
+      <button class="btn" type="submit">Upload</button></form>
+    <p class="hint">PDF, Word, text or images. {% if uses_model %}Files are sent to the Claude API to be read.{% else %}Scans and photos can only be read once a Claude API key is set. Text-based files work without one.{% endif %}</p>
+    <details><summary>Type a document in by hand</summary><form class="row end" method="post" action="/cases/{{ case.id }}/documents/blank">{{ token() }}
+      <div><label for="bt">Type</label><select id="bt" name="doc_type">{% for t in DocType %}<option value="{{ t.value }}">{{ t.label }}</option>{% endfor %}</select></div><button class="btn" type="submit">Start</button></form></details>
+  </div>
+</section>
+
+<section class="panel"><header><h2>Dates and calendar</h2></header>
+  <form class="in stack" method="post" action="/cases/{{ case.id }}/settings">{{ token() }}
+    <div class="grid2">
+      <div><label for="s1">Title</label><input id="s1" name="title" required maxlength="200" value="{{ case.title }}"></div>
+      <div><label for="s2">Presentation date</label><input id="s2" type="date" name="presentation_date" required value="{{ case.presentation_date }}"></div>
+      <div><label for="s3">Already drawn under this credit</label><input id="s3" name="drawn_to_date" inputmode="decimal" value="{{ case.drawn_to_date if case.drawn_to_date else '' }}" placeholder="0.00"></div>
+    </div>
+    <fieldset><legend>Days the bank is closed</legend><div class="checks">{% for d in WEEKDAYS %}<label><input type="checkbox" name="weekend" value="{{ d }}" {% if d in case.weekend %}checked{% endif %}>{{ d|capitalize }}</label>{% endfor %}</div></fieldset>
+    <div><label for="s4">Bank holidays</label><input id="s4" name="holidays" class="mono" value="{{ case.holidays|join(', ') }}" placeholder="2026-03-20, 2026-03-23"><p class="hint">A deadline that falls on one of these moves to the next banking day. The latest shipment date does not move.</p></div>
+    <button class="btn" type="submit">Save</button>
+  </form></section>
+
+{% if case.examinations|length > 1 %}<section class="panel"><header><h2>Earlier examinations</h2></header><ul class="in">
+  {% for e in case.examinations[1:11] %}<li><a href="/cases/{{ case.id }}/examinations/{{ e.id }}">{{ e.created_at|nice_date }}, {{ e.created_at.strftime("%H:%M") }} UTC</a></li>{% endfor %}</ul></section>{% endif %}
+
+<details class="panel"><summary class="in">History</summary><div class="scroll"><table><tbody>
+  {% for e in events %}<tr><td class="nowrap soft">{{ e.created_at.strftime("%d %b %Y %H:%M") }} UTC</td><td>{{ e.user_name }}</td><td><code>{{ e.action }}</code></td><td>{{ e.detail }}</td></tr>{% endfor %}</tbody></table></div></details>
+<form method="post" action="/cases/{{ case.id }}/delete" data-confirm="Delete this case, its files and its examinations? This cannot be undone.">{{ token() }}<button class="btn danger" type="submit">Delete case</button></form>
+{% endblock %}

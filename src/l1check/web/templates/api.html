@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}API{% endblock %}
+{% block body %}
+<div class="head"><div><h1>API</h1><p class="soft">Everything the pages do with cases, as JSON. Make a key under <a href="/settings#keys">Settings</a>. The full schema is at <a href="/api/openapi.json">/api/openapi.json</a>.</p></div></div>
+<section class="panel"><header><h2>From credit to result</h2></header><pre class="in mono scroll">KEY=l1c_...
+API={{ base }}/api/v1
+
+curl -s $API/cases -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"title": "Shipment 381", "presentation_date": "2026-05-04"}'
+
+curl -s $API/cases/$CASE/files -H "Authorization: Bearer $KEY" -F role=credit -F file=@credit.txt
+curl -s $API/cases/$CASE/files -H "Authorization: Bearer $KEY" -F role=document -F originals=3 -F file=@invoice.pdf
+
+# wait until ready_to_examine is true
+curl -s $API/cases/$CASE -H "Authorization: Bearer $KEY"
+
+curl -s -X POST $API/cases/$CASE/examinations -H "Authorization: Bearer $KEY"</pre></section>
+<section class="panel"><header><h2>Endpoints</h2></header><div class="scroll"><table><tbody>{% for o in ops %}<tr><td><code>{{ o.method }}</code></td><td><code>{{ o.path }}</code></td><td>{{ o.summary }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ data.label }}{% endblock %}
+{% block width %}wide{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Cases</a> / <a href="/cases/{{ case.id }}">{{ case.title }}</a></p>
+<div class="head"><div><h1>{{ data.label }}</h1><p class="soft">Compare each value with the document. Copy what is printed, mistakes included.</p></div></div>
+{% if f.status == "failed" %}<p class="error">{{ f.error }}</p>{% endif %}
+<div class="split">
+<section class="panel viewer"><header><h2>{{ f.filename }}</h2>{% if f.storage_key %}<a href="/cases/{{ case.id }}/files/{{ f.id }}/raw" target="_blank" rel="noopener">Open in a new tab</a>{% endif %}</header>
+  {% if not f.storage_key %}<p class="in soft">There is no file. This document was typed in.</p>
+  {% elif f.media_type == "application/pdf" %}<iframe src="/cases/{{ case.id }}/files/{{ f.id }}/raw" title="{{ f.filename }}"></iframe>
+  {% elif f.media_type.startswith("image/") %}<div class="img"><img src="/cases/{{ case.id }}/files/{{ f.id }}/raw" alt="{{ f.filename }}"></div>
+  {% else %}<pre tabindex="0">{{ data.text or "Open the file to see it." }}</pre>{% endif %}
+</section>
+<form class="panel" method="post" action="/cases/{{ case.id }}/files/{{ f.id }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="in">
+    <div class="grid2">
+      <div><label for="type">Type of document</label><select id="type" name="doc_type" data-go="/cases/{{ case.id }}/files/{{ f.id }}?type=">{% for t in types %}<option value="{{ t.value }}" {% if t == data.doc_type %}selected{% endif %}>{{ t.label }}</option>{% endfor %}</select><p class="hint">Changing this shows the fields of the other type. Save first if you have typed anything.</p></div>
+      <div class="grid2"><div><label for="or">Originals presented</label><input id="or" name="originals" inputmode="numeric" pattern="[0-9]{1,2}" value="{{ f.originals if f.originals is not none else '' }}"></div>
+      <div><label for="co">Copies presented</label><input id="co" name="copies" inputmode="numeric" pattern="[0-9]{1,2}" value="{{ f.copies if f.copies is not none else '' }}"></div></div>
+    </div>
+    {% for x in fields %}{% set v = data.fields.get(x.name) %}
+    <div class="field {% if v and v.verified == false %}doubt{% endif %}">
+      <label for="f_{{ x.name }}">{{ x.label }}</label>
+      {% if x.kind == "bool" %}<select id="f_{{ x.name }}" name="f_{{ x.name }}">{% set b = data.bool_of(x.name) %}
+        <option value="" {% if b is none %}selected{% endif %}>Not known</option><option value="{{ v.value if v and b == true else 'yes' }}" {% if b == true %}selected{% endif %}>Yes</option><option value="{{ v.value if v and b == false else 'no' }}" {% if b == false %}selected{% endif %}>No</option></select>
+      {% elif x.kind == "party" or (v and ("\n" in v.value or v.value|length > 70)) or x.name in ("goods_description", "certified_text", "risks") %}<textarea id="f_{{ x.name }}" name="f_{{ x.name }}" rows="{{ [[v.value.split('\n')|length if v else 2, 2]|max, 9]|min }}">{{ v.value if v else "" }}</textarea>
+      {% else %}<input id="f_{{ x.name }}" name="f_{{ x.name }}" value="{{ v.value if v else '' }}">{% endif %}
+      {% if v and v.verified == false %}<p class="quote"><b>Not found in the file.</b> Compare this value with the document. Saving confirms it.</p>
+      {% elif v and v.source == "manual" %}<p class="quote">Entered by a person.</p>
+      {% elif v and v.quote and v.quote != v.value %}<p class="quote">{% if v.page %}Page {{ v.page }}: {% endif %}"{{ v.quote }}"</p>
+      {% elif not v %}<p class="hint">{{ x.hint }}.</p>{% endif %}
+    </div>{% endfor %}
+    {% if has_items %}<div class="field"><span class="label">Priced lines</span><div class="scroll"><table class="items"><thead><tr><th>Description</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>
+      {% for i in (data["items"] or [{}]) %}<tr><td><input name="item_description" aria-label="Description" value="{{ i.description }}"></td><td><input name="item_quantity" aria-label="Quantity" value="{{ i.quantity }}"></td><td><input name="item_unit_price" aria-label="Unit price" value="{{ i.unit_price }}"></td><td><input name="item_amount" aria-label="Amount" value="{{ i.amount }}"></td></tr>{% endfor %}
+      </tbody></table></div><button class="link" type="button" data-add-row>Add a line</button></div>{% endif %}
+  </div>
+  <div class="savebar row"><button class="btn main" type="submit">Save</button>{% if next_doc %}<button class="btn" type="submit" name="then" value="next">Save and go to the next document</button>{% endif %}<a href="/cases/{{ case.id }}">Cancel</a></div>
+</form>
+</div>
+{% endblock %}

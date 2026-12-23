@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block body %}
+<h1>Sign in</h1>
+<p class="soft">Check documents against a letter of credit before the bank does.</p>
+<section class="panel"><form class="in stack" method="post" action="/login">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required value="{{ email or '' }}" autofocus></div>
+  <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button class="btn main" type="submit">Sign in</button>
+</form></section>
+{% if can_register %}<p>No account yet? <a href="/register">Create one</a></p>{% endif %}
+{% endblock %}
