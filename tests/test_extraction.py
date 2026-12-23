@@ -307,7 +307,7 @@ MSKU3054388              500 CARTONS                         COTTON BED LINEN   
 def test_boxed_invoice() -> None:
     d = heuristic.extract([BOXED_INVOICE])
     assert d.get("number") == "ITM-2026-0381"
-    assert d.get("lc_number") == "GTB/LC/26/004417"
+    assert (d.get("date"), d.get("lc_number")) == ("20-Apr-2026", "GTB/LC/26/004417")
     assert d.get("buyer") == "GULF HOME LINENS LLC\nWarehouse 14, Al Quoz Industrial 3\nDubai, United Arab Emirates"
     assert d.get("trade_term") == "CIF JEBEL ALI INCOTERMS 2020"
     assert (d.get("port_of_loading"), d.get("port_of_discharge")) == ("Karachi, Pakistan", "Jebel Ali, UAE")

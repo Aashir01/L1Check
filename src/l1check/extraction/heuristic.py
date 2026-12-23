@@ -83,6 +83,9 @@ def _match_label(segment: str, index: list[tuple[str, Field]]) -> tuple[Field, s
         if m:
             return f, m[1].strip()
         if lab in _SHORT:
+            # Too common to trust without a colon. A lone "Date" is fine, since what follows must be a date.
+            if f.kind == "date" and not rest.strip(" ."):
+                return f, ""
             continue
         if rest.strip(" .") == "":
             return f, ""
